@@ -13,6 +13,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <chrono>
+#include <thread>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -142,7 +144,7 @@ struct LsfgNxRuntime {
 	}
 
 	VkResult present(VkQueue queue, const VkPresentInfoKHR& info,
-            const float* timestamps, uint32_t generatedCount,
+            const float* timestamps, uint32_t generatedCount, uint64_t intervalNs,
             uint32_t* outGeneratedPresented) {
         if (outGeneratedPresented)
             *outGeneratedPresented = 0;
@@ -210,6 +212,7 @@ struct LsfgNxRuntime {
             {ready.at(originalImageIndex).handle()}, VK_NULL_HANDLE, 0);
         sourceInitialized.at(sourceIndex) = true;
 
+        const auto firstPresent = std::chrono::steady_clock::now();
         const VkResult firstGenResult = presentGenerated(
             queue, info, originalImageIndex, ready.at(originalImageIndex).handle());
         if (firstGenResult != VK_SUCCESS && firstGenResult != VK_SUBOPTIMAL_KHR) {
@@ -275,6 +278,8 @@ struct LsfgNxRuntime {
             slot.completion.handle());
         slot.pending = true;
 
+        if (intervalNs)
+            std::this_thread::sleep_until(firstPresent + std::chrono::nanoseconds(intervalNs));
         const VkResult originalResult = presentOriginal(
             queue, info, restoredImageIndex, ready.at(restoredImageIndex).handle(), true);
         ++realFrameIndex;
@@ -453,7 +458,7 @@ extern "C" void lsfg_nx_reset_history(LsfgNxRuntime *runtime) {
 
 extern "C" bool lsfg_nx_present(LsfgNxRuntime *runtime, VkQueue queue,
         const VkPresentInfoKHR *presentInfo,
-        const float *timestamps, uint32_t generatedCount,
+        const float *timestamps, uint32_t generatedCount, uint64_t intervalNs,
         uint32_t *outGeneratedPresented, VkResult *result) {
     if (outGeneratedPresented)
         *outGeneratedPresented = 0;
@@ -464,7 +469,7 @@ extern "C" bool lsfg_nx_present(LsfgNxRuntime *runtime, VkQueue queue,
         return false;
 
     try {
-        *result = runtime->present(queue, *presentInfo, timestamps, generatedCount, outGeneratedPresented);
+        *result = runtime->present(queue, *presentInfo, timestamps, generatedCount, intervalNs, outGeneratedPresented);
         return true;
     } catch (const std::exception &e) {
         __android_log_print(ANDROID_LOG_ERROR, "PPSSPP-LSFG", "Present: %s", e.what());

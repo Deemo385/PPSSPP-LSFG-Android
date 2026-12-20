@@ -277,7 +277,11 @@ bool Present(VulkanContext *ctx, const VkPresentInfoKHR &present, int &result) {
 		times[i] = (float)(i + 1) / (count + 1);
 	uint32_t generated = 0;
 	VkResult res = VK_SUCCESS;
-	if (!lsfg_nx_present(runtime, ctx->GetGraphicsQueue(), &present, times, count, &generated, &res))
+	// At 30 -> 60 on a 120 Hz panel, FIFO otherwise shows both images back-to-back.
+	// Bound the delay to half a source frame and leave full-refresh output alone.
+	const uint64_t interval = count == 1 && frame.refresh * blanks >= 235.0 ?
+		(uint64_t)(1.0e9 * blanks / 120.0) : 0;
+	if (!lsfg_nx_present(runtime, ctx->GetGraphicsQueue(), &present, times, count, interval, &generated, &res))
 		return false;
 	if (res == VK_ERROR_INITIALIZATION_FAILED) {
 		// The bridge may already have consumed the renderer's wait semaphore.
