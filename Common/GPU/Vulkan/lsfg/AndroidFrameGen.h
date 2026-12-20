@@ -6,7 +6,7 @@ class VulkanContext;
 struct VkPresentInfoKHR;
 
 namespace AndroidFrameGen {
-enum class Status { Idle, Unsupported, NeedFifo, Missing, Invalid, Ready, Failed, Active, Bypass };
+enum class Status { Idle, Unsupported, NeedFifo, Missing, Invalid, Ready, Failed, Active, Bypass, Overloaded, Reduced };
 Status GetStatus();
 int GetOutputFPS();
 bool Import(const Path &source);

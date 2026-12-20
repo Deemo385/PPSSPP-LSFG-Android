@@ -889,8 +889,11 @@ void __DisplayFlip(int cyclesLate) {
 
 	bool duplicateFrames = g_Config.bRenderDuplicateFrames && g_Config.iFrameSkip == 0;
 #ifdef PPSSPP_ANDROID_LSFG
-	if (g_Config.bFrameGeneration && GetGPUBackend() == GPUBackend::VULKAN && AndroidFrameGen::GetStatus() == AndroidFrameGen::Status::Active)
-		duplicateFrames = false;
+	if (duplicateFrames && g_Config.bFrameGeneration && GetGPUBackend() == GPUBackend::VULKAN) {
+		const auto state = AndroidFrameGen::GetStatus();
+		if (state == AndroidFrameGen::Status::Active || state == AndroidFrameGen::Status::Reduced)
+			duplicateFrames = false;
+	}
 #endif
 
 	if (!g_Config.bSkipBufferEffects) {

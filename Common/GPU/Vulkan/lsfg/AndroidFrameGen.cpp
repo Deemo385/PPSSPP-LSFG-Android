@@ -43,6 +43,55 @@ Clock::time_point lastFrame, sampleStart;
 std::atomic<int> outputFPS{0};
 unsigned int submitted = 0;
 
+// Estimate headroom from emulated time against wall time. Android may report
+// a 120 Hz panel while restricting this surface to 60 presentations per second.
+struct SpeedGuard {
+	int limit = 3;
+	int retrySeconds = 8;
+	unsigned ticks = 0;
+	Clock::time_point start{}, retry{};
+
+	constexpr void Observe(Clock::time_point now, unsigned blanks, int capacity) {
+		if (start == Clock::time_point{}) {
+			start = now;
+			return;
+		}
+		ticks += blanks;
+		const double elapsed = std::chrono::duration<double>(now - start).count();
+		if (elapsed < 0.8)
+			return;
+		const double speed = ticks / (60.0 * elapsed);
+		ticks = 0;
+		start = now;
+		if (speed < 0.9) {
+			limit = std::min(limit, capacity) > 1 ? 1 : 0;
+			retry = now + std::chrono::seconds(retrySeconds);
+			retrySeconds = std::min(60, retrySeconds * 2);
+		} else if (limit < capacity && speed >= 0.98 && now >= retry) {
+			limit = capacity;
+		}
+	}
+};
+constexpr bool CheckSpeedGuard() {
+	SpeedGuard test;
+	auto t = Clock::time_point{} + std::chrono::seconds(1);
+	test.Observe(t, 0, 3);
+	test.Observe(t + std::chrono::seconds(1), 30, 3);
+	if (test.limit != 1)
+		return false;
+	test.Observe(t + std::chrono::seconds(2), 60, 3);
+	if (test.limit != 1)
+		return false;
+	test.Observe(t + std::chrono::seconds(9), 420, 3);
+	if (test.limit != 3)
+		return false;
+	test.Observe(t + std::chrono::seconds(10), 40, 3);
+	test.Observe(t + std::chrono::seconds(11), 45, 3);
+	return test.limit == 0;
+}
+static_assert(CheckSpeedGuard());
+SpeedGuard guard;
+
 // Output frames per PSP flip, bounded by panel refresh and the selected maximum.
 constexpr double OutputRatio(int capacity, float refresh, unsigned int blanks) {
 	return std::min<double>(capacity + 1, refresh * blanks / 60.0);
@@ -62,6 +111,7 @@ Path DllPath() {
 void Reset() {
 	if (runtime)
 		lsfg_nx_reset_history(runtime);
+	guard = {};
 	lastFrame = {};
 	sampleStart = {};
 	outputFPS = 0;
@@ -187,7 +237,8 @@ void SetSwapchain(bool supported, bool fifo) {
 }
 
 int GetOutputFPS() {
-	return status == Status::Active ? outputFPS.load() : 0;
+	const auto current = status.load();
+	return current == Status::Active || current == Status::Reduced ? outputFPS.load() : 0;
 }
 
 Status GetStatus() {
@@ -254,7 +305,24 @@ bool Present(VulkanContext *ctx, const VkPresentInfoKHR &present, int &result) {
 	lastFrame = now;
 
 	// A PSP vblank is about 1/60 s. Never queue more images than the panel can display.
-	const double ratio = OutputRatio(capacity, frame.refresh, blanks);
+	if (runtime) {
+		const int oldLimit = guard.limit;
+		guard.Observe(now, blanks, capacity);
+		if (guard.limit != oldLimit) {
+			__android_log_print(ANDROID_LOG_INFO, "PPSSPP-LSFG", "Speed guard: maximum %dx", guard.limit + 1);
+			lsfg_nx_reset_history(runtime);
+			sampleStart = {};
+			submitted = 0;
+			outputFPS = 0;
+			credit = 0.0;
+		}
+		if (guard.limit == 0) {
+			status = Status::Overloaded;
+			return false;
+		}
+	}
+	const int allowed = std::min(capacity, guard.limit);
+	const double ratio = OutputRatio(allowed, frame.refresh, blanks);
 	if (ratio < 1.02) {
 		if (runtime)
 			lsfg_nx_reset_history(runtime);
@@ -290,7 +358,7 @@ bool Present(VulkanContext *ctx, const VkPresentInfoKHR &present, int &result) {
 		res = VK_ERROR_OUT_OF_DATE_KHR;
 	} else if (res == VK_SUCCESS || res == VK_SUBOPTIMAL_KHR) {
 		if (generated)
-			status = Status::Active;
+			status = allowed < capacity ? Status::Reduced : Status::Active;
 		auto end = Clock::now();
 		if (sampleStart == Clock::time_point{}) {
 			sampleStart = end;

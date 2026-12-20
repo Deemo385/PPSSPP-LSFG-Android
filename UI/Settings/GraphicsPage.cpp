@@ -348,6 +348,8 @@ void BuildGraphicsSettings(SettingsPage *page) {
 			case Status::NeedFifo: state = "Enable VSync and disable low latency display"; break;
 			case Status::Invalid: state = "Incompatible DLL"; break;
 			case Status::Failed: state = "LSFG failed. Using original frames."; break;
+			case Status::Overloaded: state = "Frame generation paused to preserve game speed"; break;
+			case Status::Reduced: state = "Multiplier reduced to preserve game speed"; break;
 			case Status::Active: state = "Generated frames submitted"; break;
 			case Status::Bypass: state = "Original frames already match display"; break;
 			default: break;
