@@ -44,6 +44,9 @@
 #include "Core/Reporting.h"
 #include "Core/Core.h"
 #include "Core/System.h"
+#ifdef PPSSPP_ANDROID_LSFG
+#include "Common/GPU/Vulkan/lsfg/AndroidFrameGen.h"
+#endif
 #include "Core/HLE/HLE.h"
 #include "Core/HLE/ErrorCodes.h"
 #include "Core/HLE/FunctionWrappers.h"
@@ -885,6 +888,10 @@ void __DisplayFlip(int cyclesLate) {
 	bool postEffectRequiresFlip = false;
 
 	bool duplicateFrames = g_Config.bRenderDuplicateFrames && g_Config.iFrameSkip == 0;
+#ifdef PPSSPP_ANDROID_LSFG
+	if (g_Config.bFrameGeneration && GetGPUBackend() == GPUBackend::VULKAN && AndroidFrameGen::GetStatus() == AndroidFrameGen::Status::Active)
+		duplicateFrames = false;
+#endif
 
 	if (!g_Config.bSkipBufferEffects) {
 		postEffectRequiresFlip = duplicateFrames || g_Config.bShaderChainRequires60FPS;
@@ -972,6 +979,10 @@ void __DisplayFlip(int cyclesLate) {
 		if (nextFrame) {
 			gpu->SetCurFramebufferDirty(fbReallyDirty);
 			if (fbReallyDirty) {
+#ifdef PPSSPP_ANDROID_LSFG
+				if (GetGPUBackend() == GPUBackend::VULKAN)
+					AndroidFrameGen::NoteFrame(refreshRate, __DisplayGetVCount(), !PSP_CoreParameter().fastForward && PSP_CoreParameter().fpsLimit == FPSLimit::NORMAL);
+#endif
 				DisplayFireActualFlip();
 			}
 		}

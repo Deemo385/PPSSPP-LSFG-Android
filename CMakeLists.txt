@@ -655,6 +655,22 @@ endmacro()
 
 add_subdirectory(ext)
 
+if(ANDROID AND ANDROID_LSFG AND ANDROID_ABI STREQUAL "arm64-v8a")
+	add_compile_definitions(PPSSPP_ANDROID_LSFG)
+	set(LSFG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ext/lsfg-vk")
+	file(GLOB_RECURSE LSFG_SOURCES CONFIGURE_DEPENDS
+		"${LSFG_DIR}/lsfg-vk-common/src/*.cpp"
+		"${LSFG_DIR}/lsfg-vk-backend/src/*.cpp")
+	add_library(AndroidLSFG STATIC Common/GPU/Vulkan/lsfg/lsfg_bridge.cpp ${LSFG_SOURCES})
+	set_target_properties(AndroidLSFG PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+	target_compile_options(AndroidLSFG PRIVATE -fexceptions -frtti)
+	target_compile_definitions(AndroidLSFG PRIVATE VK_NO_PROTOTYPES PPSSPP_LSFG_VULKAN_DISPATCH)
+	target_include_directories(AndroidLSFG PRIVATE
+		"${LSFG_DIR}/lsfg-vk-common/include"
+		"${LSFG_DIR}/lsfg-vk-backend/include"
+		"${LSFG_DIR}/lsfg-vk-backend/src")
+endif()
+
 include_directories(ext/OpenXR-SDK/include)
 
 # For ext/sol includes, that are usually included as sol/*.hpp
@@ -1145,6 +1161,10 @@ if(APPLE AND NOT LIBRETRO)
 endif()
 
 add_subdirectory(Common)
+if(TARGET AndroidLSFG)
+	target_sources(Common PRIVATE Common/GPU/Vulkan/lsfg/AndroidFrameGen.cpp)
+	target_link_libraries(Common AndroidLSFG)
+endif()
 
 if(USE_SYSTEM_ZSTD)
 	find_package(ZSTD REQUIRED)

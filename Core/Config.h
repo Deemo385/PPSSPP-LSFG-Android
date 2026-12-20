@@ -445,6 +445,13 @@ public:
 	bool bGfxDebugOutput;
 	int iInflightFrames;
 	bool bRenderDuplicateFrames;
+#ifdef PPSSPP_ANDROID_LSFG
+	bool bFrameGeneration;
+	bool bFrameGenPerformance;
+	bool bFrameGenFP16;
+	int iFrameGenMultiplier;
+	int iFrameGenFlow;
+#endif
 	int iLimitFrameRateTo30;  // FrameRateLimit30
 	bool bRenderMultiThreading;
 

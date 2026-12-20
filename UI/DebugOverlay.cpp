@@ -1,4 +1,7 @@
 #include "Common/Render/DrawBuffer.h"
+#ifdef PPSSPP_ANDROID_LSFG
+#include "Common/GPU/Vulkan/lsfg/AndroidFrameGen.h"
+#endif
 #include "Common/GPU/thin3d.h"
 #include "Common/System/System.h"
 #include "Common/Data/Text/I18n.h"
@@ -618,6 +621,13 @@ void DrawFPS(UIContext *ctx, const Bounds &bounds) {
 			w.F("Speed: %0.1f%%", vps / ((g_Config.iDisplayRefreshRate / 60.0f * 59.94f) / 100.0f));
 		}
 	}
+#ifdef PPSSPP_ANDROID_LSFG
+	if (g_Config.bFrameGeneration && (g_Config.iShowStatusFlags & (int)ShowStatusFlags::FPS_COUNTER)) {
+		int output = AndroidFrameGen::GetOutputFPS();
+		if (output > 0)
+			w.F("  LSFG: %d", output);
+	}
+#endif
 	if (System_GetPropertyBool(SYSPROP_CAN_READ_BATTERY_PERCENTAGE)) {
 		if (g_Config.iShowStatusFlags & (int)ShowStatusFlags::BATTERY_PERCENT) {
 			const int percentage = System_GetPropertyInt(SYSPROP_BATTERY_PERCENTAGE);

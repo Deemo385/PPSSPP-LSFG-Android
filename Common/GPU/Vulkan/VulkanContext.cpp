@@ -11,6 +11,9 @@
 #include "Common/GPU/Shader.h"
 #include "Common/GPU/MiscTypes.h"
 #include "Common/GPU/Vulkan/VulkanContext.h"
+#ifdef PPSSPP_ANDROID_LSFG
+#include "Common/GPU/Vulkan/lsfg/AndroidFrameGen.h"
+#endif
 #include "Common/GPU/Vulkan/VulkanDebug.h"
 #include "Common/GPU/Vulkan/FixedSPIRVCache.h"
 #include "Common/StringUtils.h"
@@ -484,6 +487,9 @@ bool VulkanContext::MemoryTypeFromProperties(uint32_t typeBits, VkFlags requirem
 }
 
 void VulkanContext::DestroySwapchain() {
+#ifdef PPSSPP_ANDROID_LSFG
+	AndroidFrameGen::Shutdown();
+#endif
 	if (swapchain_ != VK_NULL_HANDLE) {
 		vkDestroySwapchainKHR(device_, swapchain_, nullptr);
 		swapchain_ = VK_NULL_HANDLE;
@@ -917,6 +923,29 @@ VkResult VulkanContext::CreateDevice(int physical_device, const std::vector<cons
 
 	VkPhysicalDeviceFeatures2 features2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
 
+#ifdef PPSSPP_ANDROID_LSFG
+	VkPhysicalDeviceTimelineSemaphoreFeatures timeline{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES };
+	VkPhysicalDeviceShaderFloat16Int8Features half{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES };
+	AndroidFrameGen::SetDevice(false, false);
+	if (std::min(vulkanInstanceApiVersion_, vulkanDeviceApiVersion_) >= VK_API_VERSION_1_2 &&
+		extensionsLookup_.KHR_get_physical_device_properties2 && vkGetPhysicalDeviceFeatures2 &&
+		(GetQueueFamilyProperties(queue_info.queueFamilyIndex).queueFlags & VK_QUEUE_COMPUTE_BIT)) {
+		VkPhysicalDeviceFeatures2 caps{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+		ChainStruct(caps, &timeline);
+		ChainStruct(caps, &half);
+		vkGetPhysicalDeviceFeatures2(physical_devices_[physical_device_], &caps);
+		if (timeline.timelineSemaphore && caps.features.shaderStorageImageExtendedFormats) {
+			half.pNext = nullptr;
+			half.shaderInt8 = VK_FALSE;
+			timeline.pNext = nullptr;
+			ChainStruct(features2, &timeline);
+			if (half.shaderFloat16)
+				ChainStruct(features2, &half);
+			deviceFeatures_.enabled.standard.shaderStorageImageExtendedFormats = VK_TRUE;
+			AndroidFrameGen::SetDevice(true, half.shaderFloat16);
+		}
+	}
+#endif
 	VkDeviceCreateInfo device_info{ VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
 	device_info.queueCreateInfoCount = 1;
 	device_info.pQueueCreateInfos = &queue_info;
@@ -1756,7 +1785,25 @@ bool VulkanContext::InitSwapchain(VkPresentModeKHR desiredPresentMode) {
 	}
 #endif
 
+#ifdef PPSSPP_ANDROID_LSFG
+	AndroidFrameGen::Shutdown();
+	constexpr auto transfer = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+	bool lsfgTransfer = AndroidFrameGen::CanTransfer() &&
+		(surfCapabilities_.supportedUsageFlags & transfer) == transfer &&
+		(swapchainFormat_ == VK_FORMAT_R8G8B8A8_UNORM || swapchainFormat_ == VK_FORMAT_B8G8R8A8_UNORM);
+	const auto originalUsage = swap_chain_info.imageUsage;
+	if (lsfgTransfer)
+		swap_chain_info.imageUsage |= transfer;
+#endif
 	res = vkCreateSwapchainKHR(device_, &swap_chain_info, NULL, &swapchain_);
+#ifdef PPSSPP_ANDROID_LSFG
+	if (res != VK_SUCCESS && lsfgTransfer && oldSwapchain == VK_NULL_HANDLE) {
+		lsfgTransfer = false;
+		swap_chain_info.imageUsage = originalUsage;
+		res = vkCreateSwapchainKHR(device_, &swap_chain_info, NULL, &swapchain_);
+	}
+	AndroidFrameGen::SetSwapchain(lsfgTransfer, swapchainPresentMode == VK_PRESENT_MODE_FIFO_KHR);
+#endif
 	if (res != VK_SUCCESS) {
 		ERROR_LOG(Log::G3D, "vkCreateSwapchainKHR failed! %s", VulkanResultToString(res));
 		return false;

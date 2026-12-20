@@ -145,6 +145,7 @@ android {
 			signingConfig = signingConfigs.getByName("debug")
 		}
 		create("optimized") {
+			isDebuggable = providers.gradleProperty("lsfgDeviceTest").isPresent
 			isMinifyEnabled = false
 			isJniDebuggable = true
 			signingConfig = signingConfigs.getByName("debug")
@@ -193,7 +194,7 @@ android {
 	productFlavors {
 		create("normal") {
 			isDefault = true
-			applicationId = "org.ppsspp.ppsspp"
+			applicationId = "org.ppsspp.ppsspp.lsfg"
 			dimension = "variant"
 			externalNativeBuild {
 				cmake {
@@ -202,12 +203,13 @@ android {
 						"-DANDROID_PLATFORM=android-21",
 						"-DANDROID_TOOLCHAIN=clang",
 						"-DANDROID_CPP_FEATURES=",
-						"-DANDROID_STL=c++_shared"
+						"-DANDROID_STL=c++_shared",
+						"-DANDROID_LSFG=ON"
 					))
 				}
 			}
 			ndk {
-				abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86_64"))
+				abiFilters.add("arm64-v8a")
 				// debugSymbolLevel = "FULL"  // These don't actually help much in the Google Play crash report. We do still have symbols locally.
 			}
 		}

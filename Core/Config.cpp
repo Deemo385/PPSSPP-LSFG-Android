@@ -929,6 +929,9 @@ static constexpr const char *skipGPUReadbackModeNames[] = { "No", "Skip", "Copy 
 static constexpr const char *depthRasterModeNames[] = { "Auto", "Low", "Off", "Always on" };
 static constexpr const char *frameRateLimit30Names[] = { "Auto", "Always", "Off" };
 static constexpr const char *bloomHackNames[] = { "Off", "Safe", "Balanced", "Aggressive" };
+#ifdef PPSSPP_ANDROID_LSFG
+static constexpr const char *frameGenMultiplierNames[] = { "Auto", "2x", "3x", "4x" };
+#endif
 static constexpr const char *inflightFramesNames[] = { "No buffer", "Up to 1", "Up to 2" };
 static constexpr const char *texScalingTypeNames[] = { "xBRZ", "Hybrid", "Bicubic", "Hybrid + Bicubic" };
 #ifndef MOBILE_DEVICE
@@ -1077,6 +1080,18 @@ static constexpr ConfigSetting graphicsSettings[] = {
 
 	ConfigSetting("InflightFrames", SETTING(g_Config, iInflightFrames), 2, CfgFlag::DEFAULT)
 		.Label(I18NCat::GRAPHICS, "Buffer graphics commands").Choices(inflightFramesNames, 1),
+#ifdef PPSSPP_ANDROID_LSFG
+	ConfigSetting("FrameGeneration", SETTING(g_Config, bFrameGeneration), false, CfgFlag::PER_GAME)
+		.Label(I18NCat::GRAPHICS, "Enable frame generation"),
+	ConfigSetting("FrameGenMultiplier", SETTING(g_Config, iFrameGenMultiplier), 2, CfgFlag::PER_GAME)
+		.Label(I18NCat::GRAPHICS, "Frame generation multiplier").Choices(frameGenMultiplierNames, 1),
+	ConfigSetting("FrameGenPerformance", SETTING(g_Config, bFrameGenPerformance), true, CfgFlag::PER_GAME)
+		.Label(I18NCat::GRAPHICS, "LSFG performance mode"),
+	ConfigSetting("FrameGenFP16", SETTING(g_Config, bFrameGenFP16), true, CfgFlag::PER_GAME)
+		.Label(I18NCat::GRAPHICS, "Use FP16 when available"),
+	ConfigSetting("FrameGenFlow", SETTING(g_Config, iFrameGenFlow), 50, CfgFlag::PER_GAME)
+		.Label(I18NCat::GRAPHICS, "Optical flow resolution").Range(25, 100).Units("%"),
+#endif
 	ConfigSetting("RenderDuplicateFrames", SETTING(g_Config, bRenderDuplicateFrames), false, CfgFlag::PER_GAME)
 		.Label(I18NCat::GRAPHICS, "Render duplicate frames to 60hz"),
 	ConfigSetting("LimitFrameRateTo30", SETTING(g_Config, iLimitFrameRateTo30), (int)FrameRateLimit30::AUTO, CfgFlag::PER_GAME | CfgFlag::REPORT)

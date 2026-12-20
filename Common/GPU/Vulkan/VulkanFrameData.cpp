@@ -1,6 +1,9 @@
 #include <mutex>
 
 #include "VulkanFrameData.h"
+#ifdef PPSSPP_ANDROID_LSFG
+#include "lsfg/AndroidFrameGen.h"
+#endif
 #include "Common/Log.h"
 #include "Common/StringUtils.h"
 
@@ -151,6 +154,11 @@ VkResult FrameData::QueuePresent(VulkanContext *vulkan, FrameDataShared &shared)
 		}
 	}
 
+#ifdef PPSSPP_ANDROID_LSFG
+	int result;
+	if (AndroidFrameGen::Present(vulkan, present, result))
+		return (VkResult)result;
+#endif
 	return vkQueuePresentKHR(vulkan->GetGraphicsQueue(), &present);
 }
 

@@ -21,6 +21,11 @@
 #include "ppsspp_config.h"
 
 #include "Common/BitSet.h"
+#ifdef PPSSPP_ANDROID_LSFG
+#include "Common/GPU/Vulkan/lsfg/AndroidFrameGen.h"
+#include "Common/System/Request.h"
+#include "Common/System/OSD.h"
+#endif
 #include "Common/Data/Text/I18n.h"
 #include "Common/GPU/thin3d.h"
 #include "Common/System/Display.h"
@@ -309,6 +314,52 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	page->Setting(&g_Config.bRenderDuplicateFrames).EnabledFunc([] {
 		return !g_Config.bSkipBufferEffects && g_Config.iFrameSkip == 0;
 	}).Hint({I18NCat::GRAPHICS, "RenderDuplicateFrames Tip", "Can make framerate smoother in games that run at lower framerates"});
+
+#ifdef PPSSPP_ANDROID_LSFG
+	page->Header("LSFG 3.1");
+	page->Setting(&g_Config.bFrameGeneration).OnChange([host](UI::EventParams &) {
+		host->RecreatePageViews();
+	});
+	if (g_Config.bFrameGeneration) {
+		using AndroidFrameGen::Status;
+		page->Choice("Import Lossless.dll").OnClick([host](UI::EventParams &) {
+			const auto gr = GetI18NCategory(I18NCat::GRAPHICS);
+			System_BrowseForFile(host->PageRequesterToken(), gr->T("Import Lossless.dll"), BrowseFileType::ANY,
+				[host](std::string_view value, int) {
+					if (value.empty())
+						return;
+					auto gr = GetI18NCategory(I18NCat::GRAPHICS);
+					if (AndroidFrameGen::Import(Path(value))) {
+						g_OSD.Show(OSDType::MESSAGE_SUCCESS, gr->T("Lossless.dll imported"));
+					} else {
+						g_OSD.Show(OSDType::MESSAGE_ERROR, gr->T("Import failed. Use a Lossless.dll with LSFG 3.1 Vulkan shaders."), 6.0f);
+					}
+					host->RecreatePageViews();
+				});
+		});
+		const char *state = "Ready for gameplay";
+		if (GetGPUBackend() != GPUBackend::VULKAN) {
+			state = "Select the Vulkan backend";
+		} else if (!AndroidFrameGen::HasDll()) {
+			state = "Import your own Lossless.dll first";
+		} else {
+			switch (AndroidFrameGen::GetStatus()) {
+			case Status::Unsupported: state = "Unsupported Vulkan features. Try a compatible Turnip driver."; break;
+			case Status::NeedFifo: state = "Enable VSync and disable low latency display"; break;
+			case Status::Invalid: state = "Incompatible DLL"; break;
+			case Status::Failed: state = "LSFG failed. Using original frames."; break;
+			case Status::Active: state = "Generated frames submitted"; break;
+			case Status::Bypass: state = "Original frames already match display"; break;
+			default: break;
+			}
+		}
+		page->Description(state);
+		page->Setting(&g_Config.iFrameGenMultiplier);
+		page->Setting(&g_Config.bFrameGenPerformance);
+		page->Setting(&g_Config.bFrameGenFP16);
+		page->Setting(&g_Config.iFrameGenFlow);
+	}
+#endif
 
 	page->Header("Frame Rate Control");
 
