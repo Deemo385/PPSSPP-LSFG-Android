@@ -219,7 +219,11 @@ bool CreateSysDirectories() {
 }
 
 Path GetGameConfigFilePath(const Path &searchPath, std::string_view gameId, bool *exists) {
+#ifdef PPSSPP_ANDROID_LSFG
+	std::string_view ppssppIniFilename = "_ppsspp-lsfg.ini";
+#else
 	std::string_view ppssppIniFilename = IsVREnabled() ? "_ppssppvr.ini" : "_ppsspp.ini";
+#endif
 	std::string iniFileName = join(gameId, ppssppIniFilename);
 	Path iniFileNameFull = FindConfigFile(searchPath, iniFileName, exists);
 	return iniFileNameFull;

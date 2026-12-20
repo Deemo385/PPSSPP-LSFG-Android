@@ -125,7 +125,7 @@ private:
 	bool existingFilesInNewFolder_;
 	MemstickFolderCheck check_ = MemstickFolderCheck::OK;
 
-#if PPSSPP_PLATFORM(UWP) && !defined(__LIBRETRO__)
+#if (PPSSPP_PLATFORM(UWP) && !defined(__LIBRETRO__)) || defined(PPSSPP_ANDROID_LSFG)
 	bool moveData_ = false;
 #else
 	bool moveData_ = true;

@@ -39,6 +39,7 @@
 #include "Common/Data/Text/I18n.h"
 #include "Common/Data/Text/Parsers.h"
 #include "Common/CPUDetect.h"
+#include "Common/File/DirListing.h"
 #include "Common/File/FileUtil.h"
 #include "Common/File/VFS/VFS.h"
 #include "Common/Log/LogManager.h"
@@ -1798,20 +1799,60 @@ void Config::Reload() {
 	inReload_ = false;
 }
 
+#ifdef PPSSPP_ANDROID_LSFG
+// The test builds used the upstream filenames. Seed the fork once per memory stick,
+// leaving saves in place and never writing to the original app's configuration.
+static void SeedLSFGConfig(const Path &dir, const Path &mainIni, const Path &controlsIni) {
+	if (dir.empty() || File::Exists(mainIni) || !File::Exists(dir / "ppsspp.ini")) {
+		return;
+	}
+	auto seed = [](const Path &src, const Path &dst) {
+		if (File::Exists(dst)) {
+			return;
+		}
+		std::string data;
+		if (!File::ReadBinaryFileToString(src, &data) || !File::WriteDataToNewFile(data.data(), data.size(), dst)) {
+			WARN_LOG(Log::Config, "Could not import settings from %s", src.c_str());
+		}
+	};
+	if (File::Exists(dir / "controls.ini")) {
+		seed(dir / "controls.ini", controlsIni);
+	}
+	std::vector<File::FileInfo> files;
+	File::GetFilesInDir(dir, &files, "ini");
+	for (const auto &file : files) {
+		if (!file.isDirectory && endsWithNoCase(file.name, "_ppsspp.ini")) {
+			seed(file.fullName, dir / (file.name.substr(0, file.name.size() - 4) + "-lsfg.ini"));
+		}
+	}
+	seed(dir / "ppsspp.ini", mainIni);
+}
+#endif
+
 // Call this if you change the search path (such as when changing memstick directory. can't
 // really think of any other legit uses).
 void Config::UpdateIniLocation(const char *iniFileName, const char *controllerIniFilename) {
 	const bool useIniFilename = iniFileName != nullptr && strlen(iniFileName) > 0;
 	const bool useControllerIniFilename = controllerIniFilename != nullptr && strlen(controllerIniFilename) > 0;
 
+#ifdef PPSSPP_ANDROID_LSFG
+	const char *ppssppIniFilename = "ppsspp-lsfg.ini";
+	const char *controlsIniFilename = "controls-lsfg.ini";
+#else
 	const char *ppssppIniFilename = IsVREnabled() ? "ppssppvr.ini" : "ppsspp.ini";
 	const char *controlsIniFilename = IsVREnabled() ? "controlsvr.ini" : "controls.ini";
+#endif
 
 	// The default files go straight in the search path. FindConfigFile would also check that they exist, which
 	// nothing here uses, and with a memory stick on a content URI each check is a slow call at startup.
 	bool exists;
 	iniFilename_ = useIniFilename ? FindConfigFile(searchPath_, iniFileName, &exists) : searchPath_ / ppssppIniFilename;
 	controllerIniFilename_ = useControllerIniFilename ? FindConfigFile(searchPath_, controllerIniFilename, &exists) : searchPath_ / controlsIniFilename;
+#ifdef PPSSPP_ANDROID_LSFG
+	if (!useIniFilename && !useControllerIniFilename) {
+		SeedLSFGConfig(searchPath_, iniFilename_, controllerIniFilename_);
+	}
+#endif
 }
 
 bool Config::LoadAppendedConfig(bool save) {
